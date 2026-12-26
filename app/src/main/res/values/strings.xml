@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Aura 2027</string>
+    <string name="tagline">Lock in your 2027 era. AI-guided daily execution, custom Pinterest vision boards, and real streaks.</string>
+    <string name="sign_in_google">Continue with Google</string>
+    <string name="paywall_title">Unlock Your 2027 Pass</string>
+    <string name="paywall_cta">Pay $4.99 Once via Cashfree</string>
+    <string name="paywall_demo_cta">Preview app without paying (Demo Mode)</string>
+    <string name="tab_today">Today</string>
+    <string name="tab_coach">AI Coach</string>
+    <string name="tab_vision">Vision</string>
+    <string name="tab_bucket">Bucket</string>
+</resources>

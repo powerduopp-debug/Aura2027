@@ -1,0 +1,258 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.phone is string && data.phone.size() <= 30 &&
+        data.email is string && data.email.size() <= 150 &&
+        data.country is string && data.country.size() <= 80 &&
+        isOptionalString(data, 'vibe', 80) &&
+        data.quizCompleted is bool &&
+        data.subscriptionStatus in ['FREE', 'ACTIVE', 'DEMO'] &&
+        isOptionalString(data, 'cashfreeOrderId', 120) &&
+        isOptionalString(data, 'cashfreeCurrency', 10) &&
+        (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 100000)) &&
+        data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 10000 &&
+        data.longestStreak is int && data.longestStreak >= 0 && data.longestStreak <= 10000 &&
+        isOptionalString(data, 'lastCheckInDate', 20) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGoal(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category in ['FITNESS', 'WEALTH', 'CAREER', 'MINDSET', 'TRAVEL', 'CREATIVE', 'LIFESTYLE'] &&
+        data.targetValue is number && data.targetValue > 0 && data.targetValue <= 1000000000 &&
+        data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 1000000000 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30 &&
+        isOptionalString(data, 'notes', 500) &&
+        data.archived is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidHabit(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isOptionalString(data, 'goalId', 128) &&
+        isOptionalString(data, 'goalTitle', 120) &&
+        data.timeOfDay in ['MORNING', 'AFTERNOON', 'EVENING', 'ANYTIME'] &&
+        data.completedDates is list && data.completedDates.size() <= 400 &&
+        (data.completedDates.size() == 0 || data.completedDates[0] is string) &&
+        data.streak is int && data.streak >= 0 && data.streak <= 10000 &&
+        data.aiSuggested is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBucketItem(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category in ['TRAVEL', 'WEALTH', 'FITNESS', 'CREATIVE', 'LIFESTYLE', 'CORE_MEMORY'] &&
+        data.quarter is string && data.quarter.size() >= 1 && data.quarter.size() <= 20 &&
+        isOptionalString(data, 'notes', 500) &&
+        data.completed is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVisionBoard(data, userId) {
+      return data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+        data.templateId in ['COQUETTE_PASTEL', 'EDITORIAL_SCRAPBOOK', 'MANIFEST_DARK'] &&
+        data.affirmations is list && data.affirmations.size() <= 10 &&
+        (data.affirmations.size() == 0 || data.affirmations[0] is string) &&
+        data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 30 &&
+        isOptionalString(data, 'localImagePath', 400) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Rules (Strict Per-User Isolation) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'name', 'phone', 'email', 'country',
+          'quizCompleted', 'subscriptionStatus', 'streakCount',
+          'longestStreak', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'name', 'phone', 'email', 'country', 'vibe',
+          'quizCompleted', 'subscriptionStatus', 'cashfreeOrderId',
+          'cashfreeCurrency', 'paidAmount', 'streakCount',
+          'longestStreak', 'lastCheckInDate', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'phone', 'email', 'country', 'vibe',
+          'quizCompleted', 'subscriptionStatus', 'cashfreeOrderId',
+          'cashfreeCurrency', 'paidAmount', 'streakCount',
+          'longestStreak', 'lastCheckInDate', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(goalId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'category', 'targetValue',
+            'currentValue', 'unit', 'archived', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'category', 'targetValue',
+            'currentValue', 'unit', 'notes', 'archived', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidGoal(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(goalId) &&
+          isValidGoal(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'targetValue', 'currentValue',
+            'unit', 'notes', 'archived', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      match /habits/{habitId} {
+        allow get: if isOwner(userId) && isValidId(habitId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(habitId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'timeOfDay', 'completedDates',
+            'streak', 'aiSuggested', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'goalId', 'goalTitle', 'timeOfDay',
+            'completedDates', 'streak', 'aiSuggested', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidHabit(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(habitId) &&
+          isValidHabit(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'goalId', 'goalTitle', 'timeOfDay',
+            'completedDates', 'streak', 'aiSuggested', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(habitId);
+      }
+
+      match /bucket_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(itemId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'category', 'quarter',
+            'completed', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'category', 'quarter',
+            'notes', 'completed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidBucketItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidBucketItem(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'quarter', 'notes', 'completed', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /vision_boards/{boardId} {
+        allow get: if isOwner(userId) && isValidId(boardId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(boardId) &&
+          incoming().keys().hasAll([
+            'userId', 'title', 'templateId', 'affirmations',
+            'photoCount', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'title', 'templateId', 'affirmations',
+            'photoCount', 'localImagePath', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidVisionBoard(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(boardId) &&
+          isValidVisionBoard(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'templateId', 'affirmations',
+            'photoCount', 'localImagePath', 'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(boardId);
+      }
+    }
+  }
+}

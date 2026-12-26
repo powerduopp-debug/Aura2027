@@ -1,0 +1,118 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user onboarding quiz data, Cashfree subscription status, and streak metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "name": { "type": "string", "description": "Display name collected in onboarding quiz." },
+        "phone": { "type": "string", "description": "Phone number collected in quiz and passed to Cashfree." },
+        "email": { "type": "string", "description": "Email address for user account and Cashfree receipt." },
+        "country": { "type": "string", "description": "Country selected in onboarding quiz." },
+        "vibe": { "type": "string", "description": "Chosen 2027 era vibe." },
+        "quizCompleted": { "type": "boolean", "description": "Whether onboarding quiz is finished." },
+        "subscriptionStatus": { "type": "string", "enum": ["FREE", "ACTIVE", "DEMO"] },
+        "cashfreeOrderId": { "type": "string", "description": "Verified Cashfree order ID." },
+        "cashfreeCurrency": { "type": "string", "description": "Currency used on Cashfree order." },
+        "paidAmount": { "type": "number", "description": "Amount paid for one-time unlock." },
+        "streakCount": { "type": "integer", "description": "Current daily check-in streak." },
+        "longestStreak": { "type": "integer", "description": "Longest recorded streak." },
+        "lastCheckInDate": { "type": "string", "description": "YYYY-MM-DD of last daily check-in." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Must be set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Must be set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "name", "phone", "email", "country", "quizCompleted", "subscriptionStatus", "streakCount", "longestStreak", "createdAt", "updatedAt"]
+    },
+    "Goal2027": {
+      "title": "Goal2027",
+      "description": "A trackable 2027 goal with numeric progress meter.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["FITNESS", "WEALTH", "CAREER", "MINDSET", "TRAVEL", "CREATIVE", "LIFESTYLE"] },
+        "targetValue": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "unit": { "type": "string" },
+        "notes": { "type": "string" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "targetValue", "currentValue", "unit", "archived", "createdAt", "updatedAt"]
+    },
+    "HabitItem": {
+      "title": "HabitItem",
+      "description": "Daily recurring habit linked to 2027 goals with completion dates for consistency analytics.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "goalId": { "type": "string" },
+        "goalTitle": { "type": "string" },
+        "timeOfDay": { "type": "string", "enum": ["MORNING", "AFTERNOON", "EVENING", "ANYTIME"] },
+        "completedDates": { "type": "array", "description": "Bounded list of YYYY-MM-DD check-in strings." },
+        "streak": { "type": "integer" },
+        "aiSuggested": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "timeOfDay", "completedDates", "streak", "aiSuggested", "createdAt", "updatedAt"]
+    },
+    "BucketItem": {
+      "title": "BucketItem",
+      "description": "Saved bucket list experience or dream milestone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["TRAVEL", "WEALTH", "FITNESS", "CREATIVE", "LIFESTYLE", "CORE_MEMORY"] },
+        "quarter": { "type": "string" },
+        "notes": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "category", "quarter", "completed", "createdAt", "updatedAt"]
+    },
+    "VisionBoardMeta": {
+      "title": "VisionBoardMeta",
+      "description": "Metadata for user-created Pinterest-style aesthetic collage vision boards.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "templateId": { "type": "string", "enum": ["COQUETTE_PASTEL", "EDITORIAL_SCRAPBOOK", "MANIFEST_DARK"] },
+        "affirmations": { "type": "array", "description": "Up to 10 affirmation sticker labels." },
+        "photoCount": { "type": "integer" },
+        "localImagePath": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "templateId", "affirmations", "photoCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user private profile, quiz answers, subscription state, and streak stats."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal2027" },
+      "description": "User's 2027 trackable goals."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/HabitItem" },
+      "description": "User's daily habits and consistency completion dates."
+    },
+    "/users/{userId}/bucket_items/{itemId}": {
+      "schema": { "$ref": "#/entities/BucketItem" },
+      "description": "User's saved 2027 bucket list items."
+    },
+    "/users/{userId}/vision_boards/{boardId}": {
+      "schema": { "$ref": "#/entities/VisionBoardMeta" },
+      "description": "Metadata of custom user-created Pinterest collage vision boards."
+    }
+  }
+}

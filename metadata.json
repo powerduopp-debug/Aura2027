@@ -1,0 +1,6 @@
+{
+  "name": "Aura 2027",
+  "description": "Smart 2027 vision board, daily AI goal coach, habit streak tracker, and bucket list for ambitious Gen Z builders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
